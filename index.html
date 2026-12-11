@@ -137,7 +137,7 @@ function ven(){const dv=S.v.filter(v=>v.estado!=='vendido'),vd=S.v.filter(v=>v.v
 function inf(){const t=fe;let l=S.v.filter(v=>(!q||[v.marca,v.modelo,v.anio].join(' ').toLowerCase().includes(q.toLowerCase()))&&(!t||t==='todos'||v.estado===t));
  return metasV()+`<h2>Historial</h2><input placeholder="Marca, modelo o año" value="${e(q)}" oninput="q=this.value;fq('hl',inf)"><select onchange="fe=this.value;fq('hl',inf)">${['todos','disponible','reservado','vendido'].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select>
  <div id="hl">${l.length?`<div class="c x"><table><tr><th>Vehículo</th><th>Compra</th><th>Gastos</th><th>Venta</th><th>Ganancia</th></tr>${l.map(v=>`<tr><td>${e(v.marca)} ${e(v.modelo)} ${v.anio}<br><span class="l">${v.fecha}${v.venta?' → '+v.venta.fecha:''} · ${v.estado}</span></td><td>${G(v.precio)}</td><td>${G(gastos(v))}</td><td>${v.venta?G(v.venta.precio):'-'}</td><td class="${ganancia(v)>=0?'ok':'bad'}">${v.venta?G(ganancia(v)):'-'}</td></tr>`).join('')}</table></div>`:'<div class="empty">Sin resultados.</div>'}</div>
- <h2>Exportar y respaldo</h2><button class="btn" onclick="expCSV()">Exportar a Excel (CSV)</button><button class="btn s" onclick="window.print&&say('Usá Exportar → PDF en la barra de la página')">Informe en PDF</button><button class="btn s" onclick="backup()">Guardar copia de seguridad</button><button class="btn s" onclick="restore()">Restaurar copia de seguridad</button>
+ <h2>Seguridad</h2><button class="btn s" onclick="pinSet()">${pinGet()?'Cambiar o quitar código de ingreso':'Poner código de ingreso'}</button><h2>Exportar y respaldo</h2><button class="btn" onclick="expCSV()">Exportar a Excel (CSV)</button><button class="btn s" onclick="window.print&&say('Usá Exportar → PDF en la barra de la página')">Informe en PDF</button><button class="btn s" onclick="backup()">Guardar copia de seguridad</button><button class="btn s" onclick="restore()">Restaurar copia de seguridad</button>
  <p class="l" style="color:var(--mu);font-size:12px">Para PDF: menú de la página del artefacto → Exportar → PDF. Los datos se guardan en este teléfono; hacé copias seguras seguido.</p>`}
 function metasV(){const k0=today().slice(0,7),b=((S.m||{})[k0]||{}).ng||0;let g=0;S.v.forEach(v=>{if(v.venta&&v.venta.fecha.slice(0,7)===k0)g+=ganancia(v)});(S.c||[]).forEach(c=>{if(c.fecha.slice(0,7)===k0)g+=c.monto});
  const p=b?Math.max(0,Math.round(g/b*100)):0;
@@ -209,5 +209,23 @@ function go(t){tab=t;q='';fe='';render()}
 function render(){$('#m').innerHTML=T.find(x=>x[0]===tab)[3]();$('#m').style.animation='none';$('#m').offsetHeight;$('#m').style.animation='';
  $('#nv').innerHTML=T.map(x=>`<button class="${x[0]===tab?'on':''}" onclick="go('${x[0]}')"><i>${x[1]}</i>${x[2]}</button>`).join('')}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// ---- código de ingreso (solo en este teléfono)
+const PK='skpin';let hid=0,fails=0;
+const pinGet=()=>{try{return localStorage.getItem(PK)}catch(x){return null}};
+async function hp(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('sk|'+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function lockOn(){const h=pinGet();if(!h||$('#lk'))return;const d=document.createElement('div');d.id='lk';document.body.appendChild(d);
+ d.style.cssText='position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px';
+ d.innerHTML=`<img class="lg" src="${$('.lg').src}" style="margin-bottom:24px"><div style="color:var(--mu);margin-bottom:10px">Ingresá tu código</div><input id="lkp" type="password" inputmode="numeric" maxlength="8" style="text-align:center;font-size:28px;letter-spacing:8px;max-width:240px"><div id="lke" class="bad" style="min-height:22px"></div><button class="btn" style="max-width:240px" id="lkb">Entrar</button>`;
+ const go=async()=>{if(fails>=5){$('#lke').textContent='Esperá 30 segundos';return}
+  if(await hp($('#lkp').value)===h){d.remove();fails=0}else{fails++;$('#lkp').value='';$('#lke').textContent='Código incorrecto';if(fails>=5)setTimeout(()=>{fails=0;$('#lke').textContent=''},30000)}};
+ $('#lkb').onclick=go;$('#lkp').onkeydown=ev=>{if(ev.key==='Enter')go()};setTimeout(()=>$('#lkp').focus(),100)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>30000)lockOn()});
+function pinSet(){const has=!!pinGet(),I=id=>`<input id="${id}" type="password" inputmode="numeric" maxlength="8">`;
+ sheet(`<h2>Código de ingreso</h2>${has?'<label>Código actual</label>'+I('p0'):''}<label>Código nuevo (4 a 8 números)</label>${I('p1')}<label>Repetir código nuevo</label>${I('p2')}<div id="err" class="bad"></div><button class="btn" id="ps">Guardar código</button>${has?'<button class="btn d" id="pq">Quitar código</button>':''}<p style="color:var(--mu);font-size:12px">Si olvidás el código, la única forma de entrar es borrar los datos del sitio en Safari, y se pierde todo lo que no tenga copia de seguridad.</p>`);
+ const chk=async()=>{if(has&&await hp($('#p0').value)!==pinGet()){$('#err').textContent='El código actual no es correcto';return false}return true};
+ $('#ps').onclick=async()=>{if(!await chk())return;const a=$('#p1').value;if(!/^\d{4,8}$/.test(a))return $('#err').textContent='Usá de 4 a 8 números';if(a!==$('#p2').value)return $('#err').textContent='Los códigos no coinciden';try{localStorage.setItem(PK,await hp(a))}catch(x){return $('#err').textContent='No se pudo guardar el código'}closeSheet();say('Código guardado');render()};
+ if(has)$('#pq').onclick=async()=>{if(!await chk())return;try{localStorage.removeItem(PK)}catch(x){}closeSheet();say('Código quitado');render()}}
+lockOn();
 init();
 </script></body></html>
